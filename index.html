@@ -519,7 +519,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-export" onclick="exportCSV()">⬇ CSV</button>
         <button class="btn-export" style="border-color:rgba(139,92,246,0.4);color:#8b5cf6;background:rgba(139,92,246,0.08)" onclick="exportDataFile()">📄 .txt</button>
-        <button class="btn-export" style="border-color:rgba(16,185,129,0.4);color:var(--green);background:rgba(16,185,129,0.08)" onclick="downloadBackup()">💾 JSON</button>
+        <button class="btn-export" style="border-color:rgba(16,185,129,0.4);color:var(--green);background:rgba(16,185,129,0.08)" onclick="shareBackup()">💾 JSON</button>
         <button class="btn-export" style="border-color:rgba(59,130,246,0.4);color:var(--male);background:rgba(59,130,246,0.08)" onclick="restoreFromBackup()">♻️ Restaurer</button>
         <button class="btn-export" id="cloudBtn" style="border-color:rgba(245,158,11,0.4);color:var(--accent);background:rgba(245,158,11,0.08)" onclick="openCloudSettings()">☁️ En direct</button>
       </div>
@@ -706,6 +706,8 @@ async function loadAll() {
     attendance = _data.attendance = normalizeAttendance(_data.attendance);
     const needsSave = migrateLegacyNames() | normalizeGenders() | repairCorruptedElo();
     if (needsSave) await saveAll();
+    restoreSession();
+    updateSessionBar();
     updateCloudIndicators();
     schedulePublish(500); // rattrape un envoi resté en attente lors de la dernière utilisation
     document.getElementById('loadingScreen').style.display = 'none';
@@ -897,8 +899,53 @@ function computeElo(winner, loser, loserSets) {
 }
 
 // ── SESSION ───────────────────────────────────────────────────────────────────
+// La séance en cours est conservée dans le stockage de l'appareil (clé séparée,
+// jamais publiée en ligne) : elle survit à la fermeture de l'app par iOS, ce qui
+// permet le rappel et la clôture automatique d'une séance oubliée.
+const SESSION_KEY = 'badmintonrank_session_v1';
+const SESSION_REMIND_MIN = 120;   // rappel « pensez à clôturer » après 2 h de séance
+const BACKUP_KEY = 'badmintonrank_last_backup';
+const BACKUP_SNOOZE_KEY = 'badmintonrank_backup_snooze';
+const BACKUP_REMIND_DAYS = 7;     // rappel si aucune sauvegarde depuis 7 jours
+
+function persistSession() {
+  try {
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (e) { console.warn('Séance non mémorisée', e); }
+}
+
+// Recharge la séance mémorisée ; ne garde que les matchs qui existent encore et
+// recompte les matchs par joueur à partir de ceux-ci (source fiable).
+function restoreSession() {
+  if (session) return;
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { s = null; }
+  if (!s || !s.startTime || isNaN(new Date(s.startTime))) return;
+  s.matchIds = (s.matchIds || []).filter(id => matches[id]);
+  s.playerMatchCount = {};
+  s.matchIds.forEach(id => {
+    const m = matches[id];
+    [m.winnerId, m.loserId].forEach(pid => { s.playerMatchCount[pid] = (s.playerMatchCount[pid] || 0) + 1; });
+  });
+  session = s;
+}
+
+function localDayKey(d) {
+  d = new Date(d);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function fmtDuration(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} h${m ? ' ' + String(m).padStart(2,'0') : ''}` : `${m} min`;
+}
+function sessionMinutes() {
+  return session ? Math.max(0, Math.floor((Date.now() - new Date(session.startTime)) / 60000)) : 0;
+}
+
 function startSession() {
   session = { startTime: new Date().toISOString(), matchIds: [], playerMatchCount: {} };
+  persistSession();
   updateSessionBar();
   if (currentTab === 'Match') renderMatchTab(); // déverrouille immédiatement la grille de joueurs
   showToast('Séance démarrée !');
@@ -914,8 +961,13 @@ function updateSessionBar() {
     noBar.style.display = 'none';
     const total = session.matchIds.length;
     const players_count = Object.keys(session.playerMatchCount).length;
+    const min = sessionMinutes();
+    const late = min >= SESSION_REMIND_MIN;
+    const title = document.getElementById('sessionTitle');
+    title.textContent = late ? `⏰ Séance ouverte depuis ${fmtDuration(min)} — pensez à clôturer` : 'Séance en cours';
+    title.style.color = late ? 'var(--red)' : 'var(--accent)';
     document.getElementById('sessionInfo').textContent =
-      `${total} match${total>1?'s':''} · ${players_count} joueur${players_count>1?'s':''}`;
+      `${total} match${total>1?'s':''} · ${players_count} joueur${players_count>1?'s':''} · depuis ${fmtDuration(min)}`;
   } else {
     bar.style.display = 'none';
     noBar.style.display = 'flex';
@@ -927,6 +979,7 @@ function trackMatchInSession(matchId, winnerId, loserId) {
   session.matchIds.push(matchId);
   session.playerMatchCount[winnerId] = (session.playerMatchCount[winnerId] || 0) + 1;
   session.playerMatchCount[loserId] = (session.playerMatchCount[loserId] || 0) + 1;
+  persistSession();
   updateSessionBar();
 }
 
@@ -991,13 +1044,13 @@ function computeSessionRecap() {
   }).filter(Boolean).sort((a,b) => b.matchCount - a.matchCount);
 }
 
-function downloadBackup() {
-  const date = new Date().toLocaleDateString('fr-FR', {day:'2-digit', month:'2-digit', year:'numeric'}).replace(/\//g,'-');
+// Construit le contenu de la sauvegarde complète (partie lisible + données brutes
+// utilisées par « Restaurer »).
+function buildBackup() {
   const sorted = objArr(players).sort((a,b) => b.elo - a.elo);
   const gArr = objArr(groups);
   const getGrp = p => gArr.find(g => (g.playerIds||[]).includes(p.id))?.name || '—';
-
-  const backup = {
+  return {
     version: 2,
     date: new Date().toISOString(),
     // ── Classement lisible ──
@@ -1020,18 +1073,74 @@ function downloadBackup() {
       deltaV: m.winnerDelta, deltaP: m.loserDelta
     })),
     // ── Données brutes pour restauration complète ──
-    donneesBrutes: _data
+    donneesBrutes: { players, matches, groups, sessions: sessionsHistory, attendance }
   };
+}
 
-  const blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json'});
+// Nom daté (une sauvegarde par séance dans iCloud, sans écraser la précédente)
+function backupFileName() {
+  const d = new Date();
+  return `badmintonrank_${localDayKey(d)}_${String(d.getHours()).padStart(2,'0')}h${String(d.getMinutes()).padStart(2,'0')}.json`;
+}
+
+function markBackupDone() {
+  try { localStorage.setItem(BACKUP_KEY, new Date().toISOString()); localStorage.removeItem(BACKUP_SNOOZE_KEY); } catch (e) {}
+}
+
+// Téléchargement classique (ordinateur, ou repli si le partage de fichier est indisponible)
+function downloadBackup() {
+  const blob = new Blob([JSON.stringify(buildBackup(), null, 2)], {type:'application/json'});
   const a = Object.assign(document.createElement('a'), {
     href: URL.createObjectURL(blob),
-    download: `badminton_sauvegarde_${date}.json`
+    download: backupFileName()
   });
-  a.click();
-  URL.revokeObjectURL(a.href);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  markBackupDone();
 }
 window.downloadBackup = downloadBackup;
+
+// Sauvegarde via le menu de partage d'iOS → « Enregistrer dans Fichiers » → iCloud Drive.
+// Doit être appelée directement par un appui (iOS exige un geste de l'utilisateur).
+function shareBackup() {
+  closeModal();
+  const name = backupFileName();
+  const text = JSON.stringify(buildBackup(), null, 2);
+  let file = null;
+  try { file = new File([text], name, { type: 'application/json' }); } catch (e) { file = null; }
+  if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Sauvegarde BadmintonRank' })
+      .then(() => { markBackupDone(); showToast('Sauvegarde enregistrée'); })
+      .catch(err => {
+        if (err && err.name === 'AbortError') showToast('Sauvegarde annulée', 'err');
+        else { downloadBackup(); showToast('Sauvegarde téléchargée'); }
+      });
+  } else {
+    downloadBackup();
+    showToast('Sauvegarde téléchargée');
+  }
+}
+window.shareBackup = shareBackup;
+
+// Fenêtre proposant la sauvegarde (après une clôture, ou en rappel hebdomadaire)
+function showBackupPrompt(icon, title, detail) {
+  showModal(`
+    <div style="font-size:32px;margin-bottom:8px">${icon}</div>
+    <div style="font-weight:800;font-size:17px;margin-bottom:6px">${title}</div>
+    ${detail ? `<div style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.5">${detail}</div>` : ''}
+    <div style="font-size:12px;color:var(--muted);background:var(--bg);border-radius:10px;padding:10px;margin-bottom:16px;text-align:left;line-height:1.5">
+      💾 Choisissez <b>« Enregistrer dans Fichiers »</b> puis votre dossier <b>iCloud Drive</b>. Ce fichier permet de tout récupérer (Restaurer) sur un autre téléphone.
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn-primary" style="flex:2" onclick="shareBackup()">💾 Enregistrer la sauvegarde</button>
+      <button class="btn-secondary" style="flex:1" onclick="snoozeBackup()">Plus tard</button>
+    </div>`, null);
+}
+function snoozeBackup() {
+  try { localStorage.setItem(BACKUP_SNOOZE_KEY, new Date().toISOString()); } catch (e) {}
+  closeModal();
+}
+window.snoozeBackup = snoozeBackup;
 
 // Exporte les données brutes (joueurs/matchs/groupes) en fichier .txt, tel que demandé :
 // c'est exactement le même contenu que celui écrit automatiquement dans le
@@ -1122,10 +1231,77 @@ async function saveAllData(data) {
   await saveAll();
 }
 
-function applyEndSession() {
+// Vérifie l'état de la séance : clôture automatique si elle date d'un jour
+// précédent, rappel (une fois) au-delà de SESSION_REMIND_MIN, et rappel de
+// sauvegarde si la dernière date de plus de BACKUP_REMIND_DAYS jours.
+// Appelée à l'ouverture, au retour dans l'app et chaque minute.
+function appReadyForPrompts() {
+  const shown = id => { const el = document.getElementById(id); return el && getComputedStyle(el).display !== 'none'; };
+  if (shown('pinScreen') || shown('groupScreen') || shown('loadingScreen')) return false;
+  if (!document.getElementById('modal').classList.contains('hidden')) return false;
+  return true;
+}
+function checkSessionHealth() {
+  updateSessionBar();
+  if (!appReadyForPrompts()) return;
+  if (session) {
+    if (localDayKey(session.startTime) !== localDayKey(new Date())) {
+      if (session.matchIds.length === 0) {
+        session = null; persistSession(); updateSessionBar();
+        if (currentTab === 'Match') renderMatchTab();
+        showToast('Séance vide d\'un jour précédent fermée');
+      } else {
+        applyEndSession({ auto: true });
+      }
+      return;
+    }
+    if (!session.reminded && sessionMinutes() >= SESSION_REMIND_MIN) {
+      session.reminded = true; persistSession();
+      const n = session.matchIds.length;
+      showModal(`
+        <div style="font-size:32px;margin-bottom:8px">⏰</div>
+        <div style="font-weight:800;font-size:17px;margin-bottom:6px">Séance ouverte depuis ${fmtDuration(sessionMinutes())}</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:16px;line-height:1.5">
+          ${n} match${n>1?'s':''} saisi${n>1?'s':''}. Pensez à clôturer la séance pour ajuster les points et enregistrer la sauvegarde.<br/>
+          Si vous oubliez, elle sera clôturée automatiquement à la prochaine ouverture de l'app, un autre jour.
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn-primary" style="flex:1" onclick="closeModal();confirmEndSession()">🏁 Clôturer</button>
+          <button class="btn-secondary" style="flex:1" onclick="closeModal()">Continuer</button>
+        </div>`, null);
+    }
+    return;
+  }
+  // Rappel de sauvegarde (hors séance)
+  if (Object.keys(matches).length === 0) return;
+  let last = null, snooze = null;
+  try { last = localStorage.getItem(BACKUP_KEY); snooze = localStorage.getItem(BACKUP_SNOOZE_KEY); } catch (e) {}
+  const DAY = 86400000;
+  if (snooze && Date.now() - new Date(snooze) < DAY) return;
+  if (last && Date.now() - new Date(last) < BACKUP_REMIND_DAYS * DAY) return;
+  const days = last ? Math.floor((Date.now() - new Date(last)) / DAY) : null;
+  showBackupPrompt('💾', 'Pensez à sauvegarder',
+    last ? `Dernière sauvegarde il y a ${days} jours.` : 'Aucune sauvegarde enregistrée depuis cet appareil.');
+}
+setInterval(checkSessionHealth, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') setTimeout(checkSessionHealth, 300);
+});
+
+// opts.auto : clôture automatique d'une séance oubliée (datée de son dernier match)
+async function applyEndSession(opts = {}) {
   closeModal();
+  if (!session) return;
   const recap = computeSessionRecap();
-  if (recap.length === 0) return;
+  const sessionMatchDates = session.matchIds.map(id => matches[id]?.date).filter(Boolean).sort();
+  const endDate = opts.auto
+    ? (sessionMatchDates[sessionMatchDates.length - 1] || session.startTime)
+    : new Date().toISOString();
+  const nbMatches = session.matchIds.length;
+  if (recap.length === 0) {           // séance sans match : on la ferme simplement
+    session = null; persistSession(); updateSessionBar();
+    return;
+  }
   setSyncing(true);
   const eloUpdates = {};
   recap.forEach(r => {
@@ -1135,24 +1311,32 @@ function applyEndSession() {
     }
   });
   // Enregistrer la séance
-  run(async () => {
+  await run(async () => {
     for (const [id, newElo] of Object.entries(eloUpdates)) {
       await fbUpdate(`players/${id}`, {elo: newElo});
     }
     await fbPush('sessions', {
-      date: new Date().toISOString(),
+      date: endDate,
+      auto: !!opts.auto,
       matchIds: session.matchIds,
       recap: recap.map(r => ({id:r.id, nom:r.nom, prenom:r.prenom, matchCount:r.matchCount, coeff:r.coeff, eloAdjust:r.eloAdjust}))
     });
     // Mémoriser les participants de cette séance pour que l'onglet Classement
     // affiche automatiquement "Dernière séance" juste après la clôture.
     lastSessionParticipantIds = Object.keys(session.playerMatchCount || {});
-    lastSessionEndedAt = new Date().toISOString();
+    lastSessionEndedAt = endDate;
     session = null;
+    persistSession();
     updateSessionBar();
-    // Téléchargement automatique de la sauvegarde
-    setTimeout(downloadBackup, 500);
-  }, 'Séance clôturée · Sauvegarde téléchargée !');
+  });
+  // Proposer la sauvegarde (le bouton fournit le geste exigé par iOS)
+  if (opts.auto) {
+    const day = new Date(endDate).toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
+    showBackupPrompt('🏁', `Séance du ${day} clôturée automatiquement`,
+      `Elle n'avait pas été clôturée : les points ont été ajustés sur ses ${nbMatches} match${nbMatches>1?'s':''}.`);
+  } else {
+    showBackupPrompt('🏁', 'Séance clôturée', `${nbMatches} match${nbMatches>1?'s':''} · points ajustés selon l'activité.`);
+  }
 }
 window.applyEndSession = applyEndSession;
 
@@ -1546,6 +1730,7 @@ function untrackMatchFromSession(m, matchId) {
       if (session.playerMatchCount[pid] <= 0) delete session.playerMatchCount[pid];
     }
   });
+  persistSession();
 }
 
 function confirmUndoLastMatch() {
@@ -3377,6 +3562,7 @@ function initActiveGroup(groupId) {
   const sub = document.getElementById('headerSub');
   if (sub) sub.textContent = g ? `📁 ${g.name}` : 'Interface enseignant';
   setTab('Match');
+  setTimeout(checkSessionHealth, 400);
 }
 window.initActiveGroup = initActiveGroup;
 
@@ -3415,6 +3601,7 @@ window.addEventListener('load', () => {
           if (sub) sub.textContent = `📁 ${groups[stored].name}`;
         }
         setTab('Match');
+        setTimeout(checkSessionHealth, 400);
       } else {
         showGroupSelector();
       }
