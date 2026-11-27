@@ -204,7 +204,30 @@
     .player-grid-btn .pgname { font-size: 10px; font-weight: 700; color: var(--text); text-align: center; line-height: 1.2; word-break: break-word; }
     .player-grid-btn { position: relative; }
     .player-grid-btn .pgelo { font-size: 9px; color: var(--muted); }
-    .player-grid-btn .pgrank { position: absolute; top: 3px; left: 4px; font-size: 10px; font-weight: 800; color: var(--accent); line-height: 1; }
+    .player-grid-btn .pgrank { position: absolute; top: 3px; right: 4px; font-size: 10px; font-weight: 800; color: var(--accent); line-height: 1; }
+    /* Nombre de matchs joués dans la séance en cours (coin haut gauche) */
+    .player-grid-btn .pgcount { position: absolute; top: 3px; left: 3px; min-width: 16px; height: 16px; padding: 0 4px;
+      border-radius: 8px; background: var(--green); color: #000; font-size: 10px; font-weight: 800; line-height: 16px; text-align: center; }
+    .player-grid-btn .pgcount.zero { background: transparent; border: 1px solid var(--border); color: var(--muted); line-height: 14px; }
+    /* Onglet Joueurs : une ligne par joueur, classés par groupe */
+    .pl-group { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .pl-group-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: rgba(245,158,11,0.08); border-bottom: 1px solid var(--border); }
+    .pl-group-head .gtitle { flex: 1; min-width: 0; font-weight: 800; font-size: 14px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pl-group-head .gtitle small { font-size: 11px; font-weight: 600; color: var(--muted); }
+    .pl-group-head .btn-mini { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer; min-height: 30px; white-space: nowrap; }
+    .pl-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--border); min-height: 44px; }
+    .pl-row:last-child { border-bottom: none; }
+    .pl-row .avatar { width: 24px; height: 24px; font-size: 11px; flex-shrink: 0; }
+    .pl-row .pname { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pl-row .pelo { font-size: 13px; font-weight: 700; color: var(--accent); flex-shrink: 0; }
+    .pl-row .player-group-select { flex-basis: auto; margin: 0; width: 86px; flex-shrink: 0; min-height: 32px; padding: 4px 6px; font-size: 12px; }
+    .pl-row .btn-icon { min-width: 34px; min-height: 40px; padding: 4px; font-size: 15px; flex-shrink: 0; }
+    .pl-add summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--accent); list-style: none; }
+    .pl-add summary::-webkit-details-marker { display: none; }
+    .pl-add[open] summary { margin-bottom: 10px; }
+    .pl-inline { display: flex; gap: 6px; align-items: center; }
+    .pl-inline input { flex: 1; min-width: 0; }
+    .rank-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .player-grid-btn .pgrank.top { font-size: 12px; }
 
     /* RANKING */
@@ -504,29 +527,35 @@
 
   <div id="tabPlayers" class="tab" style="display:none">
     <div class="mini-tabs">
-      <button class="mini-tab active" id="ptabList" onclick="setPlayerSubTab('list')">👥 Joueurs</button>
-      <button class="mini-tab" id="ptabGroups" onclick="setPlayerSubTab('groups')">📁 Groupes</button>
+      <button class="mini-tab active" id="ptabList" onclick="setPlayerSubTab('list')">👥 Joueurs & groupes</button>
       <button class="mini-tab" id="ptabImport" onclick="setPlayerSubTab('import')">📥 Import</button>
     </div>
     <div id="playerListSection"></div>
-    <div id="playerGroupsSection" style="display:none"></div>
     <div id="playerImportSection" style="display:none"></div>
   </div>
 
   <div id="tabRanking" class="tab" style="display:none">
+    <!-- QR en haut, classement au milieu, toutes les actions en fin de page -->
+    <div class="qr-box" id="qrBox"></div>
     <div class="row">
       <h2>Classement</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn-export" onclick="exportCSV()">⬇ CSV</button>
-        <button class="btn-export" style="border-color:rgba(139,92,246,0.4);color:#8b5cf6;background:rgba(139,92,246,0.08)" onclick="exportDataFile()">📄 .txt</button>
-        <button class="btn-export" style="border-color:rgba(16,185,129,0.4);color:var(--green);background:rgba(16,185,129,0.08)" onclick="shareBackup()">💾 JSON</button>
+      <div class="filter-bar" id="rankingFilters"></div>
+    </div>
+    <div id="rankingList"></div>
+    <div class="card" style="gap:8px">
+      <span class="lbl">Partage</span>
+      <div id="qrActions" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="card" style="gap:8px">
+      <span class="lbl">Données & sauvegarde</span>
+      <div class="rank-actions">
+        <button class="btn-export" style="border-color:rgba(16,185,129,0.4);color:var(--green);background:rgba(16,185,129,0.08)" onclick="shareBackup()">💾 Sauvegarder</button>
         <button class="btn-export" style="border-color:rgba(59,130,246,0.4);color:var(--male);background:rgba(59,130,246,0.08)" onclick="restoreFromBackup()">♻️ Restaurer</button>
-        <button class="btn-export" id="cloudBtn" style="border-color:rgba(245,158,11,0.4);color:var(--accent);background:rgba(245,158,11,0.08)" onclick="openCloudSettings()">☁️ En direct</button>
+        <button class="btn-export" onclick="exportCSV()">⬇ Export CSV</button>
+        <button class="btn-export" style="border-color:rgba(139,92,246,0.4);color:#8b5cf6;background:rgba(139,92,246,0.08)" onclick="exportDataFile()">📄 Export .txt</button>
+        <button class="btn-export" id="cloudBtn" style="grid-column:1/-1;border-color:rgba(245,158,11,0.4);color:var(--accent);background:rgba(245,158,11,0.08)" onclick="openCloudSettings()">☁️ Classement en direct (QR permanent)</button>
       </div>
     </div>
-    <div class="filter-bar" id="rankingFilters"></div>
-    <div id="rankingList"></div>
-    <div class="qr-box" id="qrBox"></div>
   </div>
 
   <div id="tabHistory" class="tab" style="display:none">
@@ -1104,6 +1133,9 @@ window.downloadBackup = downloadBackup;
 // Doit être appelée directement par un appui (iOS exige un geste de l'utilisateur).
 function shareBackup() {
   closeModal();
+  // Le menu de partage est lancé dans le même appui (exigence iOS), puis on
+  // enchaîne sur l'action prévue (retour au choix du groupe après une séance).
+  setTimeout(runBackupPromptAfter, 0);
   const name = backupFileName();
   const text = JSON.stringify(buildBackup(), null, 2);
   let file = null;
@@ -1123,7 +1155,15 @@ function shareBackup() {
 window.shareBackup = shareBackup;
 
 // Fenêtre proposant la sauvegarde (après une clôture, ou en rappel hebdomadaire)
-function showBackupPrompt(icon, title, detail) {
+// after : action lancée une fois la fenêtre fermée (Enregistrer ou Plus tard),
+// p. ex. le retour à l'écran « Choisir le groupe » après la fin de séance.
+let backupPromptAfter = null;
+function runBackupPromptAfter() {
+  const fn = backupPromptAfter; backupPromptAfter = null;
+  if (fn) fn();
+}
+function showBackupPrompt(icon, title, detail, after = null) {
+  backupPromptAfter = after;
   showModal(`
     <div style="font-size:32px;margin-bottom:8px">${icon}</div>
     <div style="font-weight:800;font-size:17px;margin-bottom:6px">${title}</div>
@@ -1139,6 +1179,7 @@ function showBackupPrompt(icon, title, detail) {
 function snoozeBackup() {
   try { localStorage.setItem(BACKUP_SNOOZE_KEY, new Date().toISOString()); } catch (e) {}
   closeModal();
+  runBackupPromptAfter();
 }
 window.snoozeBackup = snoozeBackup;
 
@@ -1335,10 +1376,16 @@ async function applyEndSession(opts = {}) {
     showBackupPrompt('🏁', `Séance du ${day} clôturée automatiquement`,
       `Elle n'avait pas été clôturée : les points ont été ajustés sur ses ${nbMatches} match${nbMatches>1?'s':''}.`);
   } else {
-    showBackupPrompt('🏁', 'Séance clôturée', `${nbMatches} match${nbMatches>1?'s':''} · points ajustés selon l'activité.`);
+    // Fin de séance → retour à l'écran d'accueil pour choisir le groupe suivant.
+    showBackupPrompt('🏁', 'Séance clôturée', `${nbMatches} match${nbMatches>1?'s':''} · points ajustés selon l'activité.<br/>Vous reviendrez ensuite au choix du groupe.`, goHomeAfterSession);
   }
 }
 window.applyEndSession = applyEndSession;
+
+function goHomeAfterSession() {
+  matchP1Id = ''; matchP2Id = '';
+  changeGroup();
+}
 
 
 function objArr(obj) { return obj ? Object.entries(obj).map(([id,v])=>({...v,id})) : []; }
@@ -1484,7 +1531,7 @@ function renderPlayerGrid(pArr) {
       return `<button class="player-grid-btn out" disabled aria-label="${escapeHtml(fullName(p))} — ${ATT[out].label}">
         <div class="avatar" style="width:28px;height:28px;font-size:13px;background:var(--muted)">${avatarInitial(p)}</div>
         <span class="pgname">${shortDisplay(p)}</span>
-        <span class="pgout" style="background:${ATT[out].color};color:${ATT[out].fg}">${ATT[out].label}</span>${rankBadge(p.id)}
+        <span class="pgout" style="background:${ATT[out].color};color:${ATT[out].fg}">${ATT[out].label}</span>${rankBadge(p.id)}${sessionCountBadge(p.id)}
       </button>`;
     }
     let cls = 'player-grid-btn';
@@ -1500,7 +1547,7 @@ function renderPlayerGrid(pArr) {
           ${avatarInitial(p)}
         </div>
         <span class="pgname">${shortDisplay(p)}</span>
-        <span class="pgelo">${p.elo} pts</span>${rankBadge(p.id)}
+        <span class="pgelo">${p.elo} pts</span>${rankBadge(p.id)}${sessionCountBadge(p.id)}
       </button>`;
   }).join('');
 }
@@ -1510,6 +1557,17 @@ function rankBadge(id) {
   const r = matchRanks[id];
   if (!r) return '';
   return `<span class="pgrank ${r <= 3 ? 'top' : ''}">${['🥇','🥈','🥉'][r - 1] || '#' + r}</span>`;
+}
+// Nombre de matchs joués par le joueur dans la séance en cours (coin haut gauche).
+function sessionCountBadge(id) {
+  if (!session) return '';
+  const n = (session.playerMatchCount || {})[id] || 0;
+  return `<span class="pgcount ${n ? '' : 'zero'}" title="${n} match${n > 1 ? 's' : ''} dans la séance">${n}</span>`;
+}
+function sessionCountLabel(id) {
+  if (!session) return '';
+  const n = (session.playerMatchCount || {})[id] || 0;
+  return ` · ${n} match${n > 1 ? 's' : ''}`;
 }
 function rankLabel(id) { return matchRanks[id] ? '#' + matchRanks[id] + ' · ' : ''; }
 
@@ -1562,7 +1620,7 @@ function updateBanner() {
     a1.style.background = pl1.gender==='F' ? 'var(--female)' : 'var(--male)';
     a1.textContent = avatarInitial(pl1);
     n1.style.color = 'var(--green)'; n1.textContent = shortDisplay(pl1);
-    e1.textContent = rankLabel(pl1.id) + pl1.elo + ' pts';
+    e1.textContent = rankLabel(pl1.id) + pl1.elo + ' pts' + sessionCountLabel(pl1.id);
   } else {
     a1.style.background = 'var(--muted)'; a1.textContent = '?';
     n1.style.color = 'var(--muted)'; n1.textContent = 'Joueur 1';
@@ -1577,7 +1635,7 @@ function updateBanner() {
     a2.style.background = pl2.gender==='F' ? 'var(--female)' : 'var(--male)';
     a2.textContent = avatarInitial(pl2);
     n2.style.color = 'var(--accent)'; n2.textContent = shortDisplay(pl2);
-    e2.textContent = rankLabel(pl2.id) + pl2.elo + ' pts';
+    e2.textContent = rankLabel(pl2.id) + pl2.elo + ' pts' + sessionCountLabel(pl2.id);
   } else {
     a2.style.background = 'var(--muted)'; a2.textContent = '?';
     n2.style.color = 'var(--muted)'; n2.textContent = 'Joueur 2';
@@ -1767,23 +1825,20 @@ window.undoLastMatch = undoLastMatch;
 
 // ── PLAYERS TAB ───────────────────────────────────────────────────────────────
 function setPlayerSubTab(t) {
+  if (t !== 'import') t = 'list';   // l'ancien sous-onglet « Groupes » est fusionné dans la liste
   playerSubTab=t;
   document.getElementById('ptabList').classList.toggle('active',t==='list');
-  document.getElementById('ptabGroups').classList.toggle('active',t==='groups');
   document.getElementById('ptabImport').classList.toggle('active',t==='import');
   document.getElementById('playerListSection').style.display=t==='list'?'flex':'none';
-  document.getElementById('playerGroupsSection').style.display=t==='groups'?'flex':'none';
   document.getElementById('playerImportSection').style.display=t==='import'?'flex':'none';
   if(t==='list') renderPlayerList();
-  if(t==='groups') renderPlayerGroups();
   if(t==='import') renderImport();
 }
 window.setPlayerSubTab = setPlayerSubTab;
 
 function renderPlayers() {
-  if(playerSubTab==='list') renderPlayerList();
-  else if(playerSubTab==='groups') renderPlayerGroups();
-  else if(playerSubTab==='import') renderImport();
+  if(playerSubTab==='import') renderImport();
+  else renderPlayerList();
 }
 
 function setNewGender(g) {
@@ -1794,23 +1849,32 @@ function setNewGender(g) {
 window.setNewGender = setNewGender;
 
 // La zone de recherche n'est PAS recréée à chaque lettre tapée : seule la liste
-// des résultats (#playerListResults) est redessinée. Auparavant toute la section,
-// champ de recherche compris, était reconstruite à chaque frappe, ce qui faisait
-// perdre le focus (et fermait le clavier iOS) après chaque lettre.
+// des résultats (#playerListResults) est redessinée (sinon le clavier iOS se ferme).
+// Les formulaires d'ajout (joueur, groupe) sont repliés pour laisser la place à la liste.
+let playerAddOpen = false;
 function renderPlayerList() {
   const sec = document.getElementById('playerListSection');
   const search = document.getElementById('playerSearch')?.value||'';
 
   sec.innerHTML = `
-    <div class="card">
-      <input type="text" id="newPlayerNom" placeholder="Nom" onkeydown="if(event.key==='Enter'){document.getElementById('newPlayerPrenom').focus()}"/>
-      <input type="text" id="newPlayerPrenom" placeholder="Prénom" onkeydown="if(event.key==='Enter')addPlayer()"/>
-      <div class="gender-row">
-        <button class="g-btn male" id="gBtnM" onclick="setNewGender('M')">♂ Homme</button>
-        <button class="g-btn" id="gBtnF" onclick="setNewGender('F')">♀ Femme</button>
+    <details class="card pl-add" ${playerAddOpen ? 'open' : ''} ontoggle="playerAddOpen=this.open">
+      <summary>➕ Ajouter un joueur ou un groupe</summary>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="pl-inline">
+          <input type="text" id="newPlayerNom" placeholder="Nom" onkeydown="if(event.key==='Enter'){document.getElementById('newPlayerPrenom').focus()}"/>
+          <input type="text" id="newPlayerPrenom" placeholder="Prénom" onkeydown="if(event.key==='Enter')addPlayer()"/>
+        </div>
+        <div class="gender-row">
+          <button class="g-btn male" id="gBtnM" onclick="setNewGender('M')">♂ Homme</button>
+          <button class="g-btn" id="gBtnF" onclick="setNewGender('F')">♀ Femme</button>
+          <button class="btn-primary" style="flex:1.3;padding:8px" onclick="addPlayer()">Ajouter</button>
+        </div>
+        <div class="pl-inline" style="border-top:1px solid var(--border);padding-top:10px">
+          <input type="text" id="newGroupName" placeholder="Nouveau groupe (ex : Groupe A)" onkeydown="if(event.key==='Enter')addGroup()"/>
+          <button class="btn-primary" style="width:auto;padding:10px 14px" onclick="addGroup()">📁 Créer</button>
+        </div>
       </div>
-      <button class="btn-primary" onclick="addPlayer()">Ajouter</button>
-    </div>
+    </details>
     <input type="text" id="playerSearch" placeholder="🔍 Rechercher…" value="${escapeHtml(search)}" oninput="renderPlayerListResults()" style="background:#0a0f1e;border:1px solid var(--border);border-radius:10px;padding:11px 13px;color:var(--text);font-size:16px;width:100%;font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;outline:none"/>
     <div id="playerListResults" style="display:flex;flex-direction:column;gap:10px"></div>`;
   sec.style.display='flex'; sec.style.flexDirection='column'; sec.style.gap='10px';
@@ -1818,102 +1882,69 @@ function renderPlayerList() {
   renderPlayerListResults();
 }
 
+// Joueurs classés par groupe (groupes par ordre alphabétique, puis « Sans groupe »),
+// et par ordre alphabétique NOM Prénom dans chaque groupe. Une ligne par joueur.
 function renderPlayerListResults() {
   const box = document.getElementById('playerListResults');
   if (!box) return;
-  const search = (document.getElementById('playerSearch')?.value || '').toLowerCase();
-  const pArr = sortedPlayers().filter(p=>fullName(p).toLowerCase().includes(search));
-  const gArr = objArr(groups);
-  box.innerHTML = `
-    ${pArr.length===0?'<div class="empty">Aucun joueur</div>':''}
-    ${pArr.map(p => {
-      const grp=getPlayerGroup(p.id);
-      if(editingPlayerId===p.id) return `
-        <div class="player-card">
-          <div class="edit-form">
-            <input type="text" id="editNom" placeholder="Nom" value="${p.nom||''}"/>
-            <input type="text" id="editPrenom" placeholder="Prénom" value="${p.prenom||''}"/>
-            <div class="gender-row">
-              <button class="g-btn ${editPlayerGender==='M'?'male':''}" id="eBtnM" onclick="setEditGender('M')">♂</button>
-              <button class="g-btn ${editPlayerGender==='F'?'female':''}" id="eBtnF" onclick="setEditGender('F')">♀</button>
-            </div>
-            <div style="display:flex;gap:8px">
-              <button class="btn-primary" style="padding:8px;flex:1" onclick="saveEdit('${p.id}')">✓ Sauver</button>
-              <button class="btn-secondary" style="padding:8px;flex:1" onclick="cancelEdit()">Annuler</button>
-            </div>
+  const search = (document.getElementById('playerSearch')?.value || '').toLowerCase().trim();
+  const byName = (a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr') || String(a.prenom || '').localeCompare(String(b.prenom || ''), 'fr');
+  const all = objArr(players).sort(byName);
+  const match = p => !search || fullName(p).toLowerCase().includes(search);
+  const gArr = attSortedGroups();
+  const groupOf = {};
+  gArr.forEach(g => (g.playerIds || []).forEach(pid => { if (!groupOf[pid]) groupOf[pid] = g.id; }));
+
+  const row = p => {
+    const gid = groupOf[p.id] || '';
+    if (editingPlayerId === p.id) return `
+      <div class="pl-row" style="padding:10px">
+        <div class="edit-form">
+          <input type="text" id="editNom" placeholder="Nom" value="${escapeHtml(p.nom||'')}"/>
+          <input type="text" id="editPrenom" placeholder="Prénom" value="${escapeHtml(p.prenom||'')}"/>
+          <div class="gender-row">
+            <button class="g-btn ${editPlayerGender==='M'?'male':''}" id="eBtnM" onclick="setEditGender('M')">♂</button>
+            <button class="g-btn ${editPlayerGender==='F'?'female':''}" id="eBtnF" onclick="setEditGender('F')">♀</button>
           </div>
-        </div>`;
-      return `
-        <div class="player-card">
-          <div class="avatar" style="background:${p.gender==='F'?'var(--female)':'var(--male)'}">
-            ${avatarInitial(p)}
-          </div>
-          <div style="flex:1">
-            <div style="font-size:15px;font-weight:600">${fullName(p)}</div>
-            <div style="font-size:11px;color:var(--muted)">${p.gender==='F'?'♀':'♂'} · ${p.played||0} matchs${grp?` · <span style="color:var(--accent)">${grp.name}</span>`:''}</div>
-          </div>
-          <div style="font-size:17px;font-weight:700;color:var(--accent);margin-right:4px">${p.elo}</div>
-          <button class="btn-icon" onclick="startEdit('${p.id}','${p.gender}')">✏️</button>
-          <button class="btn-icon" onclick="confirmDeletePlayer('${p.id}')">🗑️</button>
-          ${playerGroupSelect(p, gArr, grp?.id || '')}
-        </div>`;
-    }).join('')}`;
-}
-window.renderPlayerListResults = renderPlayerListResults;
-
-// Onglet Joueurs → Groupes : vue "trombinoscope par groupe". L'affectation et
-// le changement de groupe d'un joueur se font via le menu déroulant affiché
-// sur chaque ligne (le même que dans l'onglet Joueurs ▸ Liste) — il suffit de
-// choisir le nouveau groupe, plus besoin d'aller décocher le joueur dans son
-// ancien groupe avant de pouvoir le cocher dans le nouveau. Un changement ne
-// touche jamais les points/stats du joueur (voir setPlayerGroup).
-function renderPlayerGroups() {
-  const sec = document.getElementById('playerGroupsSection');
-  const gArr = objArr(groups);
-  const pArr = sortedPlayers();
-
-  const playerRow = (p, currentGroupId) => `
-    <div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
-      <div class="avatar" style="width:30px;height:30px;font-size:12px;background:${p.gender==='F'?'var(--female)':'var(--male)'}">
-        ${avatarInitial(p)}
-      </div>
-      <span style="font-size:14px;font-weight:600;flex:1;min-width:0">${fullName(p)}</span>
-      <span style="font-size:12px;color:var(--accent)">${p.elo}</span>
-      <div style="flex-basis:100%">${playerGroupSelect(p, gArr, currentGroupId)}</div>
-    </div>`;
-
-  const ungrouped = pArr.filter(p => !getPlayerGroup(p.id));
-
-  sec.innerHTML = `
-    <div class="card">
-      <input type="text" id="newGroupName" placeholder="Nom du groupe (ex : Groupe A)"/>
-      <button class="btn-primary" onclick="addGroup()">Créer le groupe</button>
-    </div>
-    ${gArr.length===0?'<div class="empty">Aucun groupe créé</div>':''}
-    ${gArr.map(g=>{
-      const members = pArr.filter(p => (g.playerIds||[]).includes(p.id));
-      return `
-      <div class="card">
-        <div class="row">
-          <span style="font-weight:700">${escapeHtml(g.name)} <span style="font-size:11px;color:var(--muted)">(${members.length} joueur${members.length>1?'s':''})</span></span>
-          <div style="display:flex;gap:6px;align-items:center">
-            <button class="btn-link" style="font-size:11px;padding:5px 10px" onclick="selectAllGroup('${g.id}')">✅ Tous libres</button>
-            <button class="btn-link" style="font-size:11px;padding:5px 10px;border-color:var(--muted);color:var(--muted)" onclick="deselectAllGroup('${g.id}')">☐ Vider</button>
-            <button class="btn-icon" onclick="confirmDeleteGroup('${g.id}','${g.name}')">🗑️</button>
+          <div style="display:flex;gap:8px">
+            <button class="btn-primary" style="padding:8px;flex:1" onclick="saveEdit('${p.id}')">✓ Sauver</button>
+            <button class="btn-secondary" style="padding:8px;flex:1" onclick="cancelEdit()">Annuler</button>
           </div>
         </div>
-        ${members.length === 0 ? '<div style="font-size:12px;color:var(--muted);padding:4px 0">Aucun joueur pour l\'instant — choisissez-le ci-dessous ou dans l\'onglet Joueurs</div>' : ''}
-        ${members.map(p => playerRow(p, g.id)).join('')}
       </div>`;
-    }).join('')}
-    ${gArr.length>0 ? `
-    <div class="card">
-      <div class="row"><span style="font-weight:700">Sans groupe <span style="font-size:11px;color:var(--muted)">(${ungrouped.length} joueur${ungrouped.length>1?'s':''})</span></span></div>
-      ${ungrouped.length === 0 ? '<div style="font-size:12px;color:var(--muted);padding:4px 0">Tous les joueurs sont dans un groupe</div>' : ''}
-      ${ungrouped.map(p => playerRow(p, '')).join('')}
-    </div>` : ''}`;
-  sec.style.display='flex'; sec.style.flexDirection='column'; sec.style.gap='10px';
+    return `
+      <div class="pl-row">
+        <div class="avatar" style="background:${p.gender==='F'?'var(--female)':'var(--male)'}">${avatarInitial(p)}</div>
+        <span class="pname">${escapeHtml(fullName(p))}</span>
+        <span class="pelo">${p.elo}</span>
+        ${playerGroupSelect(p, gArr, gid)}
+        <button class="btn-icon" onclick="startEdit('${p.id}','${p.gender}')" aria-label="Modifier">✏️</button>
+        <button class="btn-icon" onclick="confirmDeletePlayer('${p.id}')" aria-label="Supprimer">🗑️</button>
+      </div>`;
+  };
+
+  const sections = gArr.map(g => ({ g, members: all.filter(p => groupOf[p.id] === g.id) }));
+  sections.push({ g: null, members: all.filter(p => !groupOf[p.id]) });
+
+  const html = sections.map(({ g, members }) => {
+    const shown = members.filter(match);
+    if (!g && members.length === 0) return '';          // pas de bloc « Sans groupe » vide
+    if (search && shown.length === 0) return '';        // recherche : on masque les groupes sans résultat
+    const n = members.length;
+    const head = g
+      ? `<span class="gtitle">📁 ${escapeHtml(g.name)} <small>(${n})</small></span>
+         <button class="btn-mini" onclick="selectAllGroup('${g.id}')" title="Ajouter tous les joueurs sans groupe">＋ Sans groupe</button>
+         <button class="btn-mini" onclick="confirmDeleteGroup('${g.id}')" aria-label="Supprimer le groupe">🗑️</button>`
+      : `<span class="gtitle" style="color:var(--muted)">Sans groupe <small>(${n})</small></span>`;
+    return `<div class="pl-group">
+      <div class="pl-group-head">${head}</div>
+      ${shown.length ? shown.map(row).join('') : '<div style="font-size:12px;color:var(--muted);padding:10px">Aucun joueur — choisissez ce groupe dans le menu d\'un joueur</div>'}
+    </div>`;
+  }).join('');
+
+  box.innerHTML = html || '<div class="empty">Aucun joueur</div>';
 }
+window.renderPlayerListResults = renderPlayerListResults;
 
 function addPlayer() {
   const nom = document.getElementById('newPlayerNom')?.value?.trim();
@@ -1983,9 +2014,11 @@ function addGroup() {
 }
 window.addGroup = addGroup;
 
-function confirmDeleteGroup(id, name) {
+function confirmDeleteGroup(id) {
+  const name = escapeHtml(groups[id]?.name || '');
   showModal(`<div style="font-size:32px;margin-bottom:8px">🗑️</div>
-    <div style="font-weight:700;margin-bottom:16px">Supprimer le groupe "${name}" ?</div>
+    <div style="font-weight:700;margin-bottom:4px">Supprimer le groupe "${name}" ?</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:16px">Les joueurs sont conservés (ils passent « Sans groupe »).</div>
     <div style="display:flex;gap:8px">
       <button class="btn-primary" style="background:var(--red);flex:1" onclick="doConfirm()">Supprimer</button>
       <button class="btn-secondary" style="flex:1" onclick="closeModal()">Annuler</button>
@@ -2033,8 +2066,7 @@ function setPlayerGroup(playerId, groupId) {
 }
 window.setPlayerGroup = setPlayerGroup;
 
-// Markup du menu déroulant de groupe pour un joueur, réutilisé dans l'onglet
-// Joueurs et dans l'onglet Groupes.
+// Markup du menu déroulant de groupe pour un joueur (onglet Joueurs).
 function playerGroupSelect(p, gArr, currentGroupId) {
   return `<select class="mini-select player-group-select" onchange="setPlayerGroup('${p.id}', this.value)">
     <option value="">Sans groupe</option>
@@ -2198,11 +2230,22 @@ function buildClassementText(list, groupName) {
   return title + '\n' + list.map((p,i) => `${i+1}. ${fullName(p)} — ${p.elo} pts`).join('\n');
 }
 
+// Boutons de partage du QR, affichés en fin de page (sous le classement).
+function setQrActions(live) {
+  const el = document.getElementById('qrActions');
+  if (!el) return;
+  el.innerHTML = `
+    ${live ? '<button class="btn-share" onclick="openPrintSheet()">🖨️ Imprimer les QR des groupes</button>' : ''}
+    <button class="btn-share" onclick="shareRankingText()">📤 Partager le classement (texte)</button>
+    <button class="btn-share" style="background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.3);color:var(--male)" onclick="changeGroup()">🔄 Changer de groupe</button>`;
+}
+
 async function renderRankingQr(list, groupName) {
   const box = document.getElementById('qrBox');
   if (!box) return;
   if (list.length === 0) {
     box.innerHTML = `<div class="empty">Ajoutez des joueurs pour générer le QR du classement</div>`;
+    setQrActions(false);
     return;
   }
   // Partage en direct actif + groupe actif : QR permanent (lien fixe vers le groupe),
@@ -2218,10 +2261,8 @@ async function renderRankingQr(list, groupName) {
         <div style="font-weight:700;font-size:15px">📱 ${escapeHtml(groupName || 'Classement')}</div>
         <div style="font-size:12px;color:var(--muted);text-align:center">QR permanent — le classement se met à jour en direct</div>
         <div style="width:196px;height:196px;background:#fff;border-radius:10px;border:3px solid var(--green);display:flex;align-items:center;justify-content:center;overflow:hidden">${liveSvg}</div>
-        <div id="qrCloudStatus" style="width:100%">${cloudStatusHtml()}</div>
-        <button class="btn-share" onclick="openPrintSheet()">🖨️ Imprimer les QR des groupes</button>
-        <button class="btn-share" onclick="shareRankingText()">📤 Partager le classement (texte)</button>
-        <button class="btn-share" style="background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.3);color:var(--male)" onclick="changeGroup()">🔄 Changer de groupe</button>`;
+        <div id="qrCloudStatus" style="width:100%">${cloudStatusHtml()}</div>`;
+      setQrActions(true);
       window.__currentRankingPlainText = buildClassementText(list, groupName);
       return;
     }
@@ -2253,7 +2294,8 @@ async function renderRankingQr(list, groupName) {
     try {
       svg = window.QR.toSVG(buildClassementText(list, groupName), { errorCorrectionLevel:'M', darkHex:'#0a0f1e', lightHex:'#ffffff', margin:2, width:196 });
     } catch (e) {
-      box.innerHTML = `<div class="empty">Classement trop long pour un QR code (${list.length} joueurs) — utilisez "🔄 Changer de groupe" pour cibler un groupe plus réduit.</div>`;
+      box.innerHTML = `<div class="empty">Classement trop long pour un QR code (${list.length} joueurs) — utilisez "🔄 Changer de groupe" (en bas de page) pour cibler un groupe plus réduit.</div>`;
+      setQrActions(false);
       return;
     }
   }
@@ -2268,8 +2310,8 @@ async function renderRankingQr(list, groupName) {
     <div style="font-weight:700;font-size:15px">📱 ${escapeHtml(groupName || 'Classement')}</div>
     <div style="font-size:12px;color:var(--muted);text-align:center">Scannez avec l'appareil photo — ${note}</div>
     <div style="width:196px;height:196px;background:#fff;border-radius:10px;border:3px solid var(--accent);display:flex;align-items:center;justify-content:center;overflow:hidden">${svg}</div>
-    <button class="btn-share" onclick="shareRankingText()">📤 Partager le classement (texte)</button>
-    <button class="btn-share" style="background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.3);color:var(--male)" onclick="changeGroup()">🔄 Changer de groupe</button>`;
+    <div style="font-size:11px;color:var(--muted);text-align:center">⚠️ QR non permanent : il contient le classement du moment et change après chaque match. Pour un QR fixe à imprimer, activez « ☁️ Classement en direct » en bas de page.</div>`;
+  setQrActions(false);
   window.__currentRankingPlainText = plainText;
 }
 
@@ -2452,7 +2494,7 @@ function cloudStatusHtml() {
 
 function updateCloudIndicators() {
   const btn = document.getElementById('cloudBtn');
-  if (btn) btn.textContent = !cloudReady() ? '☁️ En direct' : cloud.lastError ? '☁️ ⚠️' : '☁️ ✓';
+  if (btn) btn.textContent = '☁️ Classement en direct' + (!cloudReady() ? ' (QR permanent)' : cloud.lastError ? ' ⚠️' : ' ✓');
   const st = document.getElementById('cloudStatusSlot');
   if (st) st.innerHTML = cloudStatusHtml();
   const qs = document.getElementById('qrCloudStatus');
@@ -3655,6 +3697,9 @@ function showGroupSelector() {
   const screen = document.getElementById('groupScreen');
   const list = document.getElementById('groupBtnList');
   screen.style.display = 'flex';
+  selectedGroupId = null;
+  const startBtn = document.getElementById('startGroupBtn');
+  if (startBtn) { startBtn.style.opacity = '.4'; startBtn.style.pointerEvents = 'none'; startBtn.textContent = '▶ Démarrer le cours'; }
   list.innerHTML = gArr.map(g => `
     <button class="group-sel-btn" id="gbtn_${g.id}" onclick="selectGroupBtn('${g.id}')">
       <div class="avatar" style="width:38px;height:38px;font-size:15px;background:var(--accent);color:#000">
