@@ -56,11 +56,14 @@
       display: flex; align-items: center; gap: 12px;
     }
     .header-title { font-size: 19px; font-weight: 800; color: var(--accent); letter-spacing: -0.5px; }
-    .app-version { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; letter-spacing: 0; }
+    .app-version { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; flex-shrink: 0; letter-spacing: 0; }
     .header-sub { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 1px; }
     .sync-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green);
       box-shadow: 0 0 6px var(--green); margin-left: auto; transition: background .3s; flex-shrink: 0; }
     .sync-dot.syncing { background: var(--accent); box-shadow: 0 0 6px var(--accent); animation: blink 0.8s infinite; }
+    .btn-home { margin-left: 4px; flex-shrink: 0; background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.35); color: var(--male);
+      border-radius: 12px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; min-height: 40px; white-space: nowrap;
+      display: flex; align-items: center; gap: 4px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; }
     @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
 
     /* NAV — dans le flux normal en bas de la colonne flex (voir body), avec
@@ -448,11 +451,12 @@
 </div>
 <header>
   <span class="logo">🏸</span>
-  <div>
-    <div class="header-title">BadmintonRank<span class="app-version" data-app-version></span></div>
-    <div class="header-sub" id="headerSub">Interface enseignant</div>
+  <div style="min-width:0">
+    <div class="header-title">BadmintonRank</div>
+    <div style="display:flex;align-items:center;gap:6px;min-width:0"><span class="header-sub" id="headerSub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Interface enseignant</span><span class="app-version" data-app-version></span></div>
   </div>
   <div class="sync-dot" id="syncDot"></div>
+  <button class="btn-home" onclick="goHome()" aria-label="Accueil : choisir un autre groupe">🏠 Groupes</button>
 </header>
 
 <main>
@@ -630,7 +634,7 @@ const DATA_FILENAME = 'badmintonrank_data.txt';
 // ── VERSION ─────────────────────────────────────────────────────────────────
 // À changer à chaque mise en ligne : affichée dans l'en-tête et sur l'écran du code,
 // pour vérifier sur le téléphone que la dernière version est bien chargée.
-const APP_VERSION = '2026.11.27-2';
+const APP_VERSION = '2026.11.27-3';
 document.querySelectorAll('[data-app-version]').forEach(el => { el.textContent = 'v' + APP_VERSION; });
 
 const LOCAL_STORAGE_KEY = 'badmintonrank_data_v1';
@@ -3623,6 +3627,30 @@ function changeGroup() {
   showGroupSelector();
 }
 window.changeGroup = changeGroup;
+
+// Bouton « 🏠 Groupes » de l'en-tête : retour à l'écran de choix du groupe depuis
+// n'importe quel onglet. Si une séance avec des matchs est en cours, on propose
+// d'abord de la clôturer (la séance n'est pas perdue si on change quand même).
+function goHome() {
+  if (!session || session.matchIds.length === 0) {
+    if (session) { session = null; persistSession(); updateSessionBar(); }   // séance vide : simplement fermée
+    goHomeAfterSession();
+    return;
+  }
+  const n = session.matchIds.length;
+  showModal(`
+    <div style="font-size:32px;margin-bottom:8px">🏠</div>
+    <div style="font-weight:800;font-size:17px;margin-bottom:6px">Séance en cours</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:16px;line-height:1.5">
+      ${n} match${n>1?'s':''} saisi${n>1?'s':''}. Clôturez la séance avant de changer de groupe pour ajuster les points.
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn-primary" onclick="closeModal();confirmEndSession()">🏁 Clôturer la séance puis choisir le groupe</button>
+      <button class="btn-secondary" onclick="closeModal();goHomeAfterSession()">Changer de groupe sans clôturer</button>
+      <button class="btn-secondary" style="border:none;background:none;color:var(--muted)" onclick="closeModal()">Annuler</button>
+    </div>`, null);
+}
+window.goHome = goHome;
 
 // Sauvegarde locale défensive quand on quitte l'app ou qu'elle passe en arrière-plan.
 // (Silencieuse : écrit dans le fichier texte / localStorage, ne déclenche plus de
