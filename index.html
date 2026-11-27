@@ -56,6 +56,7 @@
       display: flex; align-items: center; gap: 12px;
     }
     .header-title { font-size: 19px; font-weight: 800; color: var(--accent); letter-spacing: -0.5px; }
+    .app-version { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; letter-spacing: 0; }
     .header-sub { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 1px; }
     .sync-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green);
       box-shadow: 0 0 6px var(--green); margin-left: auto; transition: background .3s; flex-shrink: 0; }
@@ -409,6 +410,7 @@
   <span style="font-size:48px">🏸</span>
   <div style="font-size:20px;font-weight:800;color:var(--accent)">BadmintonRank</div>
   <div style="font-size:13px;color:var(--muted)">Code enseignant</div>
+  <div style="font-size:11px;color:var(--muted)" data-app-version></div>
   <div class="pin-dots">
     <div class="pin-dot" id="pd0"></div>
     <div class="pin-dot" id="pd1"></div>
@@ -447,7 +449,7 @@
 <header>
   <span class="logo">🏸</span>
   <div>
-    <div class="header-title">BadmintonRank</div>
+    <div class="header-title">BadmintonRank<span class="app-version" data-app-version></span></div>
     <div class="header-sub" id="headerSub">Interface enseignant</div>
   </div>
   <div class="sync-dot" id="syncDot"></div>
@@ -625,6 +627,12 @@ Minimum version required to store current data is: `+i+`.
 // sur l'appareil et sans aucun réseau, avec en complément un export/import
 // manuel vers un vrai fichier .txt (onglet Classement → "Fichier .txt").
 const DATA_FILENAME = 'badmintonrank_data.txt';
+// ── VERSION ─────────────────────────────────────────────────────────────────
+// À changer à chaque mise en ligne : affichée dans l'en-tête et sur l'écran du code,
+// pour vérifier sur le téléphone que la dernière version est bien chargée.
+const APP_VERSION = '2026.11.27-2';
+document.querySelectorAll('[data-app-version]').forEach(el => { el.textContent = 'v' + APP_VERSION; });
+
 const LOCAL_STORAGE_KEY = 'badmintonrank_data_v1';
 
 const NativeBridge = {
